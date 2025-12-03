@@ -49,9 +49,9 @@ function App() {
                 <Route
                   path="/order-success/:id"
                   element={
-                    <ProtectedRoute>
+                  
                       <OrderSuccessPage />
-                    </ProtectedRoute>
+                    
                   }
                 />
                 <Route

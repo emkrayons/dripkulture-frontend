@@ -1,19 +1,19 @@
-import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (user) navigate(user.isAdmin ? "/admin" : "/");
-  }, [user, navigate]);
+  // The page the user was trying to visit before login
+  const from = location.state?.from || "/";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,14 +21,22 @@ export default function Login() {
     setError(null);
 
     try {
-      const data = await login(email, password);
-      if (!data) throw new Error("Login failed");
-      navigate(data.isAdmin ? "/admin" : "/");
-    } catch (err) {
-      setError(err.message || "Login failed. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+  const data = await login(email, password);
+  if (!data) throw new Error("Login failed");
+
+  // Admins should go to admin dashboard ALWAYS
+  if (data.isAdmin) {
+    return navigate("/admin", { replace: true });
+  }
+
+  // Non-admins return to where they came from
+  navigate(from, { replace: true });
+} catch (err) {
+  setError(err.message || "Login failed. Please try again.");
+} finally {
+  setLoading(false);
+}
+
   };
 
   return (

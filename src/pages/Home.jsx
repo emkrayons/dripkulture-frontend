@@ -7,17 +7,27 @@ const Home = () => {
   const [products, setProducts] = useState([]);
 
   useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const res = await axios.get("${import.meta.env.VITE_API_URL}/api/products");
-        setProducts(res.data);
-      } catch (error) {
-        console.error("Error fetching products:", error);
-      }
-    };
+  const fetchProducts = async () => {
+    try {
+      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/products`);
 
-    fetchProducts();
-  }, []);
+      setProducts(
+        Array.isArray(res.data)
+          ? res.data
+          : Array.isArray(res.data.products)
+          ? res.data.products
+          : Array.isArray(res.data.data)
+          ? res.data.data
+          : []
+      );
+    } catch (error) {
+      console.error("Error fetching products:", error);
+    }
+  };
+
+  fetchProducts();
+}, []);
+
 
   return (
     <div className="min-h-screen  from-gray-900 to-black text-white px-6 py-12">

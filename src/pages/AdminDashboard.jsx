@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import toast, { Toaster } from "react-hot-toast";
 import { FaTimes } from "react-icons/fa";
 
-axios.defaults.baseURL = "${import.meta.env.VITE_API_URL}"; // backend base URL
+axios.defaults.baseURL = `${import.meta.env.VITE_API_URL}`; // backend base URL
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("products"); // products | orders | users
@@ -349,7 +349,7 @@ export default function AdminDashboard() {
 </select>
 
                         
-                      <button onClick={() => handleDeleteOrder(order._id)} className="ml-4 bg-red-600 text-white px-3 py-1 rounded">Delete</button>
+<button onClick={() => handleDeleteOrder(order._id)} className="ml-4 bg-red-600 text-white px-3 py-1 rounded">Delete</button>
                     </div>
                   </div>
 

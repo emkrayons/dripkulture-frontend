@@ -1,103 +1,147 @@
-import { useCart } from "../context/CartContext";
-import { useNavigate } from "react-router-dom";
-import { PaystackButton } from "react-paystack";
+import React, { useState } from "react";
 import axios from "axios";
-import { useAuth } from "../context/AuthContext"; // ✅ Ensure context is available
-import toast from "react-hot-toast";
-
-const publicKey = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY;
+import { useCart } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
 
 const CheckoutPage = () => {
   const { cart, clearCart } = useCart();
-  const navigate = useNavigate();
-  const total = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const { user } = useAuth(); // 👈 Get the logged-in user
 
-  // ✅ Get logged-in user or fallback from localStorage
-  const { user } = useAuth ? useAuth() : { user: null };
-  const storedUser = JSON.parse(localStorage.getItem("user"));
-  const activeUser = user || storedUser;
+  // 🔥 Auto-fill email with logged-in user
+  const loggedInEmail = user?.email || "";
 
-  const name = activeUser?.name || "Guest User";
-  const email = activeUser?.email || "guest@example.com";
+  // 🔥 Calculate total from cart
+  const total = cart.reduce(
+    (acc, item) => acc + item.price * item.quantity,
+    0
+  );
 
-  // ✅ Handle successful payment
-  const handleSuccess = async (reference) => {
+  const [formData, setFormData] = useState({
+    fullname: "",
+    phone: "",
+    address: "",
+  });
+
+  const { fullname, phone, address } = formData;
+
+  // Handle input changes
+  const onChange = (e) =>
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const startPaystack = async () => {
+    if (!fullname || !phone || !address || !loggedInEmail) {
+      alert("Please fill all fields");
+      return;
+    }
+
     try {
-      // 1️⃣ Create order
-      const res = await axios.post("${import.meta.env.VITE_API_URL}/api/orders", {
-        items: cart,
-        total,
-        customer: { name, email },
+      // 1️⃣ CREATE ORDER
+      const orderRes = await axios.post(
+        "https://dripkulture-backend.onrender.com/api/orders",
+        {
+          customer: {
+            name: fullname,
+            email: loggedInEmail, // 👈 ALWAYS use logged-in email
+            phone,
+            address,
+          },
+          items: cart,
+          total: total,
+        }
+      );
+
+      const orderId = orderRes.data.orderId;
+
+      // 2️⃣ START PAYSTACK
+      const handler = PaystackPop.setup({
+        key: "pk_test_54e017d92c889f54c0c853210950c2a4f0d28aeb",
+        email: loggedInEmail, // 👈 Use logged-in email here too
+        amount: total * 100,
+        currency: "NGN",
+
+        callback: function (response) {
+          axios
+            .post(
+              "https://dripkulture-backend.onrender.com/api/paystack/verify",
+              {
+                reference: response.reference,
+                orderId: orderId,
+              }
+            )
+            .then(() => {
+              localStorage.removeItem("cart");
+              if (typeof clearCart === "function") clearCart();
+
+              window.location.href = `/order-success/${orderId}`;
+            })
+            .catch(() => {
+              alert("Payment verification failed");
+            });
+        },
+
+        onClose: function () {
+          alert("Payment window closed.");
+        },
       });
 
-      const orderId = res.data.orderId;
-
-      // 2️⃣ Verify payment
-      const verifyRes = await axios.post("${import.meta.env.VITE_API_URL}/api/paystack/verify", {
-        reference: reference.reference,
-        orderId,
-      });
-
-      if (verifyRes.data.message === "Payment verified") {
-        clearCart();
-        toast.success("Payment successful! 🎉");
-        navigate(`/order-success/${orderId}`);
-      } else {
-        toast.error("Payment verification failed.");
-      }
+      handler.openIframe();
     } catch (error) {
-      console.error("Checkout error:", error);
-      toast.error("Error during checkout. Please try again.");
+      console.error(error);
+      alert("Unable to start checkout. Try again.");
     }
   };
 
-  // ✅ Paystack button config
-  const componentProps = {
-    email,
-    amount: total * 100, // amount in kobo
-    publicKey,
-    text: "Complete Payment",
-    onSuccess: handleSuccess,
-    onClose: () => toast("Payment cancelled."),
-  };
-
-  if (cart.length === 0) {
-    return (
-      <div className="text-center mt-20 text-gray-400">
-        <h2 className="text-xl font-semibold mb-2">Your cart is empty 😕</h2>
-        <p className="text-sm">Add some drips before checking out.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="max-w-3xl mx-auto p-8 bg-white/10 backdrop-blur-md rounded-2xl shadow-lg mt-12 text-white">
-      <h1 className="text-3xl font-bold mb-6 text-center text-purple-400">Checkout</h1>
+    <div className="min-h-screen p-4 flex items-center justify-center">
+      <div className="w-full max-w-md">
+        <h2 className="text-xl font-bold mb-4 text-center">Complete Checkout</h2>
 
-      <div className="space-y-4 text-gray-200">
-        {cart.map((item) => (
-          <div key={item.id || item._id} className="flex justify-between items-center border-b border-gray-600 pb-2">
-            <span>
-              {item.name} <span className="text-gray-400">(x{item.quantity})</span>
-            </span>
-            <span className="font-semibold text-white">
-              ₦{(item.price * item.quantity).toLocaleString()}
-            </span>
-          </div>
-        ))}
+        <p className="text-lg font-semibold mb-4 text-center">
+          Order Total: ₦{total.toLocaleString()}
+        </p>
 
-        <hr className="border-gray-700 my-4" />
+        <div className="flex flex-col gap-3">
+          <input
+            type="text"
+            name="fullname"
+            value={fullname}
+            onChange={onChange}
+            placeholder="Full Name"
+            className="border p-2 rounded"
+          />
 
-        <h2 className="text-2xl font-bold text-center">
-          Total: <span className="text-purple-400">₦{total.toLocaleString()}</span>
-        </h2>
-      </div>
+          {/* 🔒 Email auto-filled + disabled */}
+          <input
+            type="email"
+            value={loggedInEmail}
+            disabled
+            className="border p-2 rounded bg-gray-800 cursor-not-allowed"
+          />
 
-      <div className="mt-8 text-center">
-        <PaystackButton
-          {...componentProps}
-          className="bg-purple-600 hover:bg-purple-700 px-8 py-3 text-lg font-semibold rounded-full shadow-md transition-all duration-300"
-        />
+          <input
+            type="tel"
+            name="phone"
+            value={phone}
+            onChange={onChange}
+            placeholder="Phone Number"
+            className="border p-2 rounded"
+          />
+
+          <textarea
+            name="address"
+            value={address}
+            onChange={onChange}
+            placeholder="Delivery Address"
+            className="border p-2 rounded"
+          />
+
+          <button
+            onClick={startPaystack}
+            className="bg-black text-white py-3 rounded mt-4"
+          >
+            Pay ₦{total.toLocaleString()}
+          </button>
+        </div>
       </div>
     </div>
   );
